@@ -1,0 +1,58 @@
+name: CI/CD - Trivy Scan Python Apps
+
+on:
+  push:
+    branches:
+      - main
+      - ci-cd-trivy-test
+    paths:
+      - "app-sec/**"
+      - "app-vuln/**"
+      - ".github/workflows/trivy-scan.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  TRIVY_VERSION: v0.74.0
+
+jobs:
+  trivy-scan:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [app-sec, app-vuln]
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build Docker image
+        run: docker build -t ${{ matrix.app }} -f ${{ matrix.app }}/Dockerfile ${{ matrix.app }}
+
+      - name: Install Trivy
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/"${TRIVY_VERSION}"/contrib/install.sh \
+            | sudo sh -s -- -b /usr/local/bin "${TRIVY_VERSION}"
+          trivy --version
+
+      # Même règle pour les deux images : c'est le scan qui décide, pas le nom de l'app
+      - name: Scan image with Trivy
+        run: trivy image --exit-code 1 --severity HIGH,CRITICAL ${{ matrix.app }}
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Push image to Docker Hub
+        run: |
+          docker tag ${{ matrix.app }} ${{ vars.DOCKERHUB_USERNAME }}/${{ matrix.app }}:latest
+          docker push ${{ vars.DOCKERHUB_USERNAME }}/${{ matrix.app }}:latest
