@@ -30,11 +30,14 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up QEMU (build arm64)
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build Docker image
-        run: docker build -t ${{ matrix.app }} -f ${{ matrix.app }}/Dockerfile ${{ matrix.app }}
+        run: docker buildx build --load -t ${{ matrix.app }} -f ${{ matrix.app }}/Dockerfile ${{ matrix.app }}
 
       - name: Install Trivy
         run: |
@@ -54,5 +57,6 @@ jobs:
 
       - name: Push image to Docker Hub
         run: |
-          docker tag ${{ matrix.app }} ${{ vars.DOCKERHUB_USERNAME }}/${{ matrix.app }}:latest
-          docker push ${{ vars.DOCKERHUB_USERNAME }}/${{ matrix.app }}:latest
+          docker buildx build --push --platform linux/amd64,linux/arm64 \
+            -t ${{ vars.DOCKERHUB_USERNAME }}/${{ matrix.app }}:latest \
+            -f ${{ matrix.app }}/Dockerfile ${{ matrix.app }}
